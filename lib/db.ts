@@ -7,7 +7,14 @@ type Executor = { query: (text: string, params?: any[]) => Promise<{ rows: Row[]
 const g = globalThis as any;
 
 async function makeExecutor(): Promise<Executor> {
-  const url = process.env.DATABASE_URL;
+  // DATABASE_URL (manual setup) or POSTGRES_URL* (set automatically by the Vercel ↔ Supabase integration)
+  const raw = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING;
+  let url = raw;
+  if (raw) {
+    // Strip query params (sslmode, supa, pgbouncer…): node-postgres would treat sslmode=require as strict verification
+    // and Supabase's pooler rejects unknown startup params. SSL is configured explicitly below instead.
+    try { const u = new URL(raw); u.search = ""; url = u.toString(); } catch {}
+  }
   if (url) {
     const { Pool, types } = await import("pg");
     // Return timestamps/dates as plain strings (source data is IST wall-clock time, stored without timezone).
@@ -21,7 +28,7 @@ async function makeExecutor(): Promise<Executor> {
       exec: async (sql) => { await pool.query(sql); },
     };
   }
-  if (process.env.VERCEL) throw new Error("DATABASE_URL is not set. Add your Supabase connection string in Vercel → Settings → Environment Variables, then redeploy.");
+  if (process.env.VERCEL) throw new Error("No database configured. Connect Supabase (Vercel → Storage → Supabase) or set DATABASE_URL in Vercel → Settings → Environment Variables, then redeploy.");
   const { PGlite, types } = await import("@electric-sql/pglite");
   const dir = process.env.PGLITE_DIR || path.join(process.cwd(), ".pglite");
   const db = new PGlite(dir, {
