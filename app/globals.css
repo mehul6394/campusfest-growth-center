@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+body { @apply bg-[#F6F7FB] text-ink antialiased; }
+.card { @apply bg-white rounded-2xl border border-[#E6E8F0] shadow-[0_1px_2px_rgba(29,35,64,0.06)]; }
+.h-sec { @apply text-[11px] font-bold tracking-[0.14em] uppercase text-sub; }
+.btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:opacity-50; }
+.btn-primary { @apply btn bg-ink text-white hover:bg-[#2b3360]; }
+.btn-brand { @apply btn bg-brand text-white hover:bg-[#d9441f]; }
+.btn-ghost { @apply btn bg-white border border-[#D9DCE8] text-ink hover:bg-lav; }
+.inp { @apply rounded-lg border border-[#D9DCE8] bg-white px-2.5 py-1.5 text-sm outline-none focus:border-ink focus:ring-2 focus:ring-ink/10; }
+.tbl th { @apply text-left text-[11px] font-semibold uppercase tracking-wide text-sub px-3 py-2 bg-[#F3F4FA] whitespace-nowrap; }
+.tbl td { @apply px-3 py-2 text-sm border-t border-[#EEF0F6] whitespace-nowrap; }
+.prose-chat p { @apply mb-2; }
+.prose-chat ul { @apply list-disc pl-5 mb-2 space-y-0.5; }
+.prose-chat ol { @apply list-decimal pl-5 mb-2 space-y-0.5; }
+.prose-chat strong { @apply font-semibold; }
+.prose-chat code { @apply bg-lav px-1 rounded text-[12px]; }

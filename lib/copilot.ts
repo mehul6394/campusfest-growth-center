@@ -1,0 +1,64 @@
+import { GoogleGenAI } from "@google/genai";
+import { toolDeclarations, runTool, DATA_DICTIONARY, Proposal } from "./tools";
+import { getMeta } from "./metrics";
+
+export type ChatMsg = { role: "user" | "model"; text: string };
+
+function systemPrompt(snapshot: string, eventDate: string) {
+  return `You are the AI Growth Analyst & Copilot inside the CampusFest Growth Center (attendee growth, Bengaluru).
+The dashboard's selected snapshot date is ${snapshot} (end of day IST). The 2025 event ran on ${eventDate}. Use that date unless the user asks for another.
+
+RULES
+1. Ground every number in a tool result from THIS conversation turn. Never use outside knowledge or invent figures. Call tools before answering any data question, even follow-ups.
+2. Do the maths with tools. For anything not covered by the named tools, write a read-only query with run_sql against the clean views.
+3. Separate evidence from assumption. Tag facts from tools as [Data] and model inputs or your judgement as [Assumption]. Forecast numbers are model outputs, not observations.
+4. Diagnose with numbers: bottleneck stage, best/worst campaigns, what changed and when. Compare against targets in force at the snapshot.
+5. Recommend concrete actions (scale / change / stop, budget moves) with the data reason and expected effect. Use get_plan_forecast with overrides to quantify a what-if.
+6. Execution: when the user wants to act, or after a clear recommendation, call propose_task or propose_plan_change. These are only drafts: say the user must click Confirm. Never claim something was saved unless the user has confirmed it.
+7. Uncertainty: if the data cannot answer (unique reach, causality, venue capacity, price, demographics, reasons for no-shows, anything outside the dataset), say so plainly and explain what data would be needed. Call get_data_limits when unsure.
+8. Definitions: visitors = unique external people with admitted + verified check-in. Registrations = external registrations created by the snapshot. Status = latest version at the snapshot. Duplicates are already removed.
+9. Be concise: lead with the answer, then 2–5 bullets of evidence, then the recommendation. Use ₹ and Indian number formatting.
+
+DATA DICTIONARY
+${DATA_DICTIONARY}`;
+}
+
+export async function chat(messages: ChatMsg[], snapshot?: string, opts: { generate?: (req: any) => Promise<any> } = {}) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key && !opts.generate) {
+    return { reply: "The copilot needs a GEMINI_API_KEY environment variable (free from Google AI Studio). Everything else in the app works without it.", proposals: [], trace: [] };
+  }
+  const meta = await getMeta();
+  const snap = snapshot || meta.defaultDate;
+  const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key! });
+  const generate = opts.generate || ((req: any) => ai!.models.generateContent(req));
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const contents: any[] = messages.slice(-16).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
+  const ctx = { proposals: [] as Proposal[] };
+  const trace: { name: string; args: any; ok: boolean; error?: string }[] = [];
+
+  for (let step = 0; step < 8; step++) {
+    const res = await generate({
+      model, contents,
+      config: { systemInstruction: systemPrompt(snap, meta.eventDate), temperature: 0.2, tools: [{ functionDeclarations: toolDeclarations as any }] },
+    });
+    const calls = res.functionCalls;
+    if (!calls || !calls.length) {
+      return { reply: res.text || "I couldn't produce an answer.", proposals: ctx.proposals, trace };
+    }
+    contents.push(res.candidates?.[0]?.content);
+    const parts: any[] = [];
+    for (const c of calls) {
+      try {
+        const out = await runTool(c.name!, c.args || {}, ctx);
+        trace.push({ name: c.name!, args: c.args, ok: true });
+        parts.push({ functionResponse: { name: c.name, response: { result: JSON.parse(JSON.stringify(out)) } } });
+      } catch (e: any) {
+        trace.push({ name: c.name!, args: c.args, ok: false, error: e.message });
+        parts.push({ functionResponse: { name: c.name, response: { error: e.message } } });
+      }
+    }
+    contents.push({ role: "user", parts });
+  }
+  return { reply: "I ran out of analysis steps; please narrow the question.", proposals: ctx.proposals, trace };
+}
