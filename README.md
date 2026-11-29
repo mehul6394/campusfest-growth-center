@@ -8,7 +8,7 @@ A working command center for growing verified attendance at CampusFest 2026 in B
 2. **A campaign and task manager** where the plan, owners, deadlines and data can be edited. Every edit is saved and recalculates the analytics.
 3. **An embedded AI Growth Analyst & Copilot.** It answers from live app data through tools, runs calculations, recommends actions and turns them into tasks or plan changes, but only after the user confirms.
 
-> Live demo: `<add your Vercel URL here>`  ·  Strategy deck: `RISA_Growth_APM_Mehul_Agarwal.pdf` (3 slides)
+> **Live demo: https://campusfest-growth-center-sepia.vercel.app**  ·  Strategy deck: `RISA_Growth_APM_Mehul_Agarwal.pdf` (3 slides)
 
 ---
 
@@ -238,7 +238,7 @@ npm run dev                       # http://localhost:3000
 - PGlite is single-process. Run only one server against `./.pglite`, and delete that folder to start fresh.
 
 ### Deploy (free tiers): Supabase + Vercel + Google AI Studio
-1. **Supabase**: create a project → **Connect** → copy the **Session pooler** connection string (works over IPv4 from Vercel) and insert your DB password.
+1. **Supabase**: either add it from Vercel → Storage → Supabase (the integration sets `POSTGRES_URL` automatically; this is how the live demo is set up), or create a project yourself → **Connect** → copy the **Session pooler** connection string into `DATABASE_URL`.
 2. **Seed once** from your machine: `DATABASE_URL="postgresql://…" npm run seed` (about 30–60 s; prints 3625 / 2800 / 2050).
 3. **Gemini**: create an API key in Google AI Studio.
 4. **Vercel**: import the GitHub repo → set the environment variables `DATABASE_URL`, `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) → Deploy.
