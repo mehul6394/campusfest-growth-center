@@ -23,6 +23,33 @@ DATA DICTIONARY
 ${DATA_DICTIONARY}`;
 }
 
+const gm = globalThis as any;
+/** Models available to this API key that support generateContent, fastest-first (flash-lite, flash, then others). Cached per instance. */
+export async function listModels(ai: GoogleGenAI): Promise<string[]> {
+  if (gm.__gcModels && Date.now() - gm.__gcModels.at < 30 * 60 * 1000) return gm.__gcModels.list;
+  const names: string[] = [];
+  try {
+    const pager: any = await ai.models.list({ config: { pageSize: 200 } } as any);
+    for await (const m of pager) {
+      const acts: string[] = m.supportedActions || [];
+      const n = String(m.name || "").replace(/^models\//, "");
+      if (n.startsWith("gemini") && (!acts.length || acts.includes("generateContent")) && !/embedding|tts|image|audio|live|vision|preview-tts|native/i.test(n)) names.push(n);
+    }
+  } catch { /* listing not allowed: fall back to defaults */ }
+  const ver = (n: string) => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? Number(m[1]) : 0; };
+  const tier = (n: string) => (/flash-lite/.test(n) ? 1 : /flash/.test(n) ? 0 : 2);
+  const stable = (n: string) => (/preview|exp|latest/.test(n) ? 1 : 0);
+  names.sort((a, b) => tier(a) - tier(b) || ver(b) - ver(a) || stable(a) - stable(b) || a.length - b.length);
+  gm.__gcModels = { at: Date.now(), list: names };
+  return names;
+}
+async function candidateModels(ai: GoogleGenAI) {
+  const listed = await listModels(ai);
+  const flash = listed.filter((n) => /flash/.test(n));
+  const rest = listed.filter((n) => !/flash/.test(n));
+  return Array.from(new Set([process.env.GEMINI_MODEL, ...flash.slice(0, 6), ...rest.slice(0, 2), "gemini-3.8-flash"].filter(Boolean))) as string[];
+}
+
 export async function chat(messages: ChatMsg[], snapshot?: string, opts: { generate?: (req: any) => Promise<any> } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key && !opts.generate) {
@@ -31,8 +58,9 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   const meta = await getMeta();
   const snap = snapshot || meta.defaultDate;
   const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key!, httpOptions: { timeout: 30000 } });
-  // Model fallback chain: if a model is retired (404), overloaded (503/429) or slow, try the next one.
-  const models = Array.from(new Set([process.env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3-flash", "gemini-flash-lite-latest"].filter(Boolean))) as string[];
+  // Model fallback chain built from the models this key can actually use (see listModels):
+  // if a model is retired (404), overloaded (503/429) or slow (504), try the next one.
+  const models = opts.generate ? ["stub"] : await candidateModels(ai!);
   let mi = 0;
   let usedModel = "";
   const attempts: { model: string; ms: number; error?: string }[] = [];
