@@ -49,7 +49,11 @@ async function candidateModels(ai: GoogleGenAI) {
   const flash = listed.filter((n) => /flash/.test(n) && !/lite/.test(n) && isStable(n));
   const lite = listed.filter((n) => /flash-lite/.test(n) && isStable(n));
   // Newest Flash first (best quality), then fast Flash-Lite models (reliable under load), then older Flash.
-  return Array.from(new Set([process.env.GEMINI_MODEL, flash[0], ...lite, ...flash.slice(1, 4), "gemini-2.5-flash-lite"].filter(Boolean))) as string[];
+  // Fast Flash-Lite first (reliable, ~1–2 s per step), then full Flash models. Models that recently failed are skipped for 10 min.
+  const all = Array.from(new Set([process.env.GEMINI_MODEL, ...lite, ...flash.slice(0, 3), "gemini-2.5-flash-lite"].filter(Boolean))) as string[];
+  const bad = gm.__gcBad || {};
+  const ok = all.filter((m) => !(bad[m] && Date.now() - bad[m] < 10 * 60 * 1000));
+  return ok.length ? ok : all;
 }
 
 export async function chat(messages: ChatMsg[], snapshot?: string, opts: { generate?: (req: any) => Promise<any> } = {}) {
@@ -77,7 +81,11 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
           const t0 = Date.now();
           let r: any;
           try { r = await ai!.models.generateContent({ ...req, config: cfg, model: models[mi] }); }
-          catch (err: any) { attempts.push({ model: models[mi], ms: Date.now() - t0, error: String(err?.message || err).slice(0, 160) }); throw err; }
+          catch (err: any) {
+            attempts.push({ model: models[mi], ms: Date.now() - t0, error: String(err?.message || err).slice(0, 160) });
+            if (/503|504|UNAVAILABLE|DEADLINE|404|NOT_FOUND/i.test(String(err?.message || err))) { gm.__gcBad = gm.__gcBad || {}; gm.__gcBad[models[mi]] = Date.now(); }
+            throw err;
+          }
           attempts.push({ model: models[mi], ms: Date.now() - t0 });
           usedModel = models[mi];
           return r;
