@@ -184,7 +184,7 @@ RICE score = Reach × Impact × Confidence ÷ Effort (person-weeks). Impact, Con
 
 ## 7. The AI copilot
 
-**Model:** Gemini (`gemini-2.5-flash` by default, set with `GEMINI_MODEL`) through Google AI Studio, with native function calling.
+**Model:** Gemini (`gemini-3.8-flash` by default, set with `GEMINI_MODEL`) through Google AI Studio, with native function calling.
 
 **Tools** (all read live data unless noted):
 

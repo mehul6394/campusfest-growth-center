@@ -32,7 +32,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   const snap = snapshot || meta.defaultDate;
   const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key! });
   const generate = opts.generate || ((req: any) => ai!.models.generateContent(req));
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   const contents: any[] = messages.slice(-16).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const ctx = { proposals: [] as Proposal[] };
   const trace: { name: string; args: any; ok: boolean; error?: string }[] = [];
