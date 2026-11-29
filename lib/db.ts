@@ -21,6 +21,7 @@ async function makeExecutor(): Promise<Executor> {
       exec: async (sql) => { await pool.query(sql); },
     };
   }
+  if (process.env.VERCEL) throw new Error("DATABASE_URL is not set. Add your Supabase connection string in Vercel → Settings → Environment Variables, then redeploy.");
   const { PGlite, types } = await import("@electric-sql/pglite");
   const dir = process.env.PGLITE_DIR || path.join(process.cwd(), ".pglite");
   const db = new PGlite(dir, {
