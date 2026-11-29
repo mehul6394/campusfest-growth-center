@@ -30,14 +30,37 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   }
   const meta = await getMeta();
   const snap = snapshot || meta.defaultDate;
-  const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key! });
-  const generate = opts.generate || ((req: any) => ai!.models.generateContent(req));
-  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key!, httpOptions: { timeout: 25000 } });
+  // Model fallback chain: if a model is retired (404), overloaded (503/429) or slow, try the next one.
+  const models = Array.from(new Set([process.env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3-flash", "gemini-flash-lite-latest"].filter(Boolean))) as string[];
+  let mi = 0;
+  const started = Date.now();
+  const generate = opts.generate || (async (req: any) => {
+    let lastErr: any;
+    while (mi < models.length) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { return await ai!.models.generateContent({ ...req, model: models[mi] }); }
+        catch (e: any) {
+          lastErr = e; const msg = String(e?.message || e);
+          const retryable = /503|UNAVAILABLE|overloaded|high demand|429|RESOURCE_EXHAUSTED|timeout|aborted/i.test(msg);
+          const gone = /404|NOT_FOUND|not found|no longer available|not supported/i.test(msg);
+          if (gone) break;                       // skip to next model
+          if (!retryable) throw e;
+          if (Date.now() - started > 40000) throw e;
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
+      mi++;
+    }
+    throw lastErr;
+  });
+  const model = models[0];
   const contents: any[] = messages.slice(-16).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const ctx = { proposals: [] as Proposal[] };
   const trace: { name: string; args: any; ok: boolean; error?: string }[] = [];
 
   for (let step = 0; step < 8; step++) {
+    if (Date.now() - started > 50000) return { reply: "That analysis is taking too long; please ask a narrower question (for example one campaign or one date).", proposals: ctx.proposals, trace };
     const res = await generate({
       model, contents,
       config: { systemInstruction: systemPrompt(snap, meta.eventDate), temperature: 0.2, tools: [{ functionDeclarations: toolDeclarations as any }] },
