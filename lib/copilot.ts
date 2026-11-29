@@ -35,6 +35,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   const models = Array.from(new Set([process.env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3-flash", "gemini-flash-lite-latest"].filter(Boolean))) as string[];
   let mi = 0;
   let usedModel = "";
+  const attempts: { model: string; ms: number; error?: string }[] = [];
   const noThinkCfg = new Set<string>();
   const started = Date.now();
   const generate = opts.generate || (async (req: any) => {
@@ -43,7 +44,11 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const cfg = noThinkCfg.has(models[mi]) ? req.config : { ...req.config, thinkingConfig: { thinkingLevel: "low" } };
-          const r = await ai!.models.generateContent({ ...req, config: cfg, model: models[mi] });
+          const t0 = Date.now();
+          let r: any;
+          try { r = await ai!.models.generateContent({ ...req, config: cfg, model: models[mi] }); }
+          catch (err: any) { attempts.push({ model: models[mi], ms: Date.now() - t0, error: String(err?.message || err).slice(0, 160) }); throw err; }
+          attempts.push({ model: models[mi], ms: Date.now() - t0 });
           usedModel = models[mi];
           return r;
         }
@@ -68,6 +73,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   const ctx = { proposals: [] as Proposal[] };
   const trace: { name: string; args: any; ok: boolean; error?: string }[] = [];
 
+  try {
   for (let step = 0; step < 8; step++) {
     if (Date.now() - started > 50000) return { reply: "That analysis is taking too long; please ask a narrower question (for example one campaign or one date).", proposals: ctx.proposals, trace };
     const res = await generate({
@@ -76,7 +82,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
     });
     const calls = res.functionCalls;
     if (!calls || !calls.length) {
-      return { reply: res.text || "I couldn't produce an answer.", proposals: ctx.proposals, trace, model: usedModel };
+      return { reply: res.text || "I couldn't produce an answer.", proposals: ctx.proposals, trace, model: usedModel, attempts };
     }
     contents.push(res.candidates?.[0]?.content);
     const parts: any[] = [];
@@ -93,4 +99,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
     contents.push({ role: "user", parts });
   }
   return { reply: "I ran out of analysis steps; please narrow the question.", proposals: ctx.proposals, trace };
+  } catch (e: any) {
+    return { reply: "The AI model is unavailable or slow right now (Google-side). Please retry in a minute. The dashboard and all other features are unaffected.", proposals: ctx.proposals, trace, error: String(e?.message || e).slice(0, 200), attempts };
+  }
 }
