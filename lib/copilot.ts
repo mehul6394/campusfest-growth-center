@@ -45,9 +45,11 @@ export async function listModels(ai: GoogleGenAI): Promise<string[]> {
 }
 async function candidateModels(ai: GoogleGenAI) {
   const listed = await listModels(ai);
-  const flash = listed.filter((n) => /flash/.test(n));
-  const rest = listed.filter((n) => !/flash/.test(n));
-  return Array.from(new Set([process.env.GEMINI_MODEL, ...flash.slice(0, 6), ...rest.slice(0, 2), "gemini-3.8-flash"].filter(Boolean))) as string[];
+  const isStable = (n: string) => !/preview|exp|omni|banana|nano/.test(n);
+  const flash = listed.filter((n) => /flash/.test(n) && !/lite/.test(n) && isStable(n));
+  const lite = listed.filter((n) => /flash-lite/.test(n) && isStable(n));
+  // Newest Flash first (best quality), then fast Flash-Lite models (reliable under load), then older Flash.
+  return Array.from(new Set([process.env.GEMINI_MODEL, flash[0], ...lite, ...flash.slice(1, 4), "gemini-2.5-flash-lite"].filter(Boolean))) as string[];
 }
 
 export async function chat(messages: ChatMsg[], snapshot?: string, opts: { generate?: (req: any) => Promise<any> } = {}) {
@@ -57,7 +59,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   }
   const meta = await getMeta();
   const snap = snapshot || meta.defaultDate;
-  const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key!, httpOptions: { timeout: 30000 } });
+  const ai = opts.generate ? null : new GoogleGenAI({ apiKey: key!, httpOptions: { timeout: 20000 } });
   // Model fallback chain built from the models this key can actually use (see listModels):
   // if a model is retired (404), overloaded (503/429) or slow (504), try the next one.
   const models = opts.generate ? ["stub"] : await candidateModels(ai!);
@@ -69,7 +71,7 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
   const generate = opts.generate || (async (req: any) => {
     let lastErr: any;
     while (mi < models.length) {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < 1; attempt++) {
         try {
           const cfg = noThinkCfg.has(models[mi]) ? req.config : { ...req.config, thinkingConfig: { thinkingLevel: "low" } };
           const t0 = Date.now();
@@ -89,7 +91,6 @@ export async function chat(messages: ChatMsg[], snapshot?: string, opts: { gener
           if (!retryable) throw e;
           if (Date.now() - started > 40000) throw e;
           if (/504|DEADLINE|timeout/i.test(msg)) break;   // slow model: move on instead of waiting again
-          if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
         }
       }
       mi++;
