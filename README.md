@@ -8,7 +8,7 @@ A working command center for growing verified attendance at CampusFest 2026 in B
 2. **A campaign and task manager** where the plan, owners, deadlines and data can be edited. Every edit is saved and recalculates the analytics.
 3. **An embedded AI Growth Analyst & Copilot.** It answers from live app data through tools, runs calculations, recommends actions and turns them into tasks or plan changes, but only after the user confirms.
 
-> **Live demo: https://campusfest-growth-center-sepia.vercel.app**  ·  Strategy deck: `RISA_Growth_APM_Mehul_Agarwal.pdf` (3 slides)
+> **Live demo: https://campusfest-growth-center-sepia.vercel.app**  ·  Strategy deck: [RISA_Growth_APM_Mehul_Agarwal.pdf](RISA_Growth_APM_Mehul_Agarwal.pdf) (3 slides)
 
 ---
 
